@@ -94,8 +94,17 @@
     return {
       url: (saved && saved.url) || base.SUPABASE_URL || "",
       key: (saved && saved.key) || base.SUPABASE_ANON_KEY || "",
-      teacherPin: base.TEACHER_PIN || "1212"
+      teacherPinHash: base.TEACHER_PIN_HASH || "",
+      teacherPin: base.TEACHER_PIN || ""
     };
+  }
+
+  async function sha256Hex(text) {
+    const data = new TextEncoder().encode(text);
+    const hashBuf = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
   }
 
   async function initSupabase() {
@@ -1040,11 +1049,17 @@
       }
     });
 
-    $("#form-teacher").addEventListener("submit", (e) => {
+    $("#form-teacher").addEventListener("submit", async (e) => {
       e.preventDefault();
       const pin = $("#teacher-pin-input").value.trim();
-      const expected = getEffectiveConfig().teacherPin;
-      if (pin === expected) {
+      const cfg = getEffectiveConfig();
+      let matched = false;
+      if (cfg.teacherPinHash && window.crypto && crypto.subtle) {
+        matched = (await sha256Hex(pin)) === cfg.teacherPinHash;
+      } else if (cfg.teacherPin) {
+        matched = pin === cfg.teacherPin;
+      }
+      if (matched) {
         state.teacherMode = true;
         $("#btn-teacher").classList.add("active-teacher");
         $("#btn-teacher").textContent = "👩‍🏫 教師模式 (已啟用)";
