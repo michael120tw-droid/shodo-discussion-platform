@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日本書道表演｜互動學習與課堂討論平台</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Supabase JS v2 & QRCode generator via CDN (zero build step for GitHub Pages) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
+  <script src="./config.js" defer></script>
+  <script src="./lessons-data.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <!-- 頂部導覽列 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="seal-badge" aria-hidden="true">書道</span>
+        <div>
+          <h1 class="brand-title">互動討論版 <span class="brand-sub">/ Discussion Board</span></h1>
+          <p class="brand-desc">日本書道表演學習平台・課堂即時交流</p>
+        </div>
+      </div>
+
+      <nav class="mode-nav" aria-label="主要功能切換">
+        <button class="nav-pill active" data-view="board">💬 課堂討論版</button>
+        <button class="nav-pill" data-view="lessons">📖 教材導覽</button>
+        <button class="nav-pill" data-view="quiz">📝 隨堂練習</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-qr" class="btn btn-outline" title="顯示 QR Code 讓同學掃描加入">📱 掃描加入</button>
+        <button id="btn-teacher" class="btn btn-outline" title="切換教師管理模式">👩‍🏫 教師模式</button>
+        <button id="btn-config" class="btn btn-outline" title="檢查或設定 Supabase 連線">
+          <span id="conn-dot" class="dot dot-warn"></span>連線設定
+        </button>
+        <button id="btn-profile" class="user-badge" title="點擊設定暱稱與班級">
+          <span class="avatar-dot">👤</span>
+          <span id="profile-label">設定暱稱</span>
+        </button>
+        <button id="btn-new-post" class="btn btn-primary">+ 發表新貼文</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="container">
+    <!-- 視圖 1：課堂討論版 -->
+    <section id="view-board" class="view-section active">
+      <div class="board-toolbar">
+        <div class="search-wrap">
+          <span class="search-icon">🔍</span>
+          <input id="search-input" type="search" placeholder="搜尋討論標題、內容或作者..." />
+        </div>
+
+        <div class="category-tabs" role="tablist">
+          <button class="tab-btn active" data-category="全部討論">全部討論</button>
+          <button class="tab-btn" data-category="問題發問">問題發問</button>
+          <button class="tab-btn" data-category="作品分享">作品分享</button>
+          <button class="tab-btn" data-category="企劃討論">企劃討論</button>
+          <button class="tab-btn" data-category="筆法道具">筆法道具</button>
+        </div>
+
+        <div class="room-status">
+          <span class="room-pill">教室：<strong id="room-code-display">shodo-101</strong></span>
+          <span id="realtime-badge" class="realtime-pill" title="Supabase Realtime 即時同步狀態">● 待連線</span>
+        </div>
+      </div>
+
+      <!-- 尚未設定 Supabase 時的引導橫幅 -->
+      <div id="setup-banner" class="setup-banner hidden">
+        <div>
+          <strong>⚠️ 尚未連接 Supabase 後端</strong>
+          <span>目前顯示本機示範模式，請點擊右側「設定 Supabase 連線」填入您的 Project URL 與 Anon Key（或編輯 <code>docs/config.js</code>）。</span>
+        </div>
+        <button id="btn-banner-config" class="btn btn-primary btn-sm">立即設定</button>
+      </div>
+
+      <div class="board-grid">
+        <!-- 左欄：貼文列表 -->
+        <aside class="feed-column">
+          <div id="post-list" class="post-list">
+            <div class="empty-state">載入討論中...</div>
+          </div>
+        </aside>
+
+        <!-- 右欄：貼文詳情與回覆 -->
+        <section class="detail-column">
+          <div id="post-detail" class="detail-card">
+            <div class="empty-state">請從左側選擇一則討論，或點擊右上角「+ 發表新貼文」開始交流。</div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 視圖 2：教材導覽 -->
+    <section id="view-lessons" class="view-section">
+      <div class="lessons-layout">
+        <aside class="lesson-toc" id="lesson-toc"></aside>
+        <article class="lesson-content" id="lesson-content"></article>
+      </div>
+    </section>
+
+    <!-- 視圖 3：隨堂練習（對應學習單 1~14 題） -->
+    <section id="view-quiz" class="view-section">
+      <div class="quiz-wrapper">
+        <div class="quiz-header">
+          <div>
+            <h2>日本書道表演・隨堂填充練習</h2>
+            <p>對應《日本書道表演_高中生填充學習單》第 1～14 題，填寫後可即時對答案並把疑問分享到討論版！</p>
+          </div>
+          <div class="quiz-actions">
+            <button id="btn-check-quiz" class="btn btn-primary">批改對答案</button>
+            <button id="btn-reset-quiz" class="btn btn-outline">重新作答</button>
+          </div>
+        </div>
+        <div id="quiz-score-banner" class="quiz-score hidden"></div>
+        <div id="quiz-list" class="quiz-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal：發表 / 編輯貼文 -->
+  <div id="modal-post" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-post"></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3 id="modal-post-title">發表新貼文</h3>
+        <button class="icon-close" data-close="modal-post">✕</button>
+      </div>
+      <form id="form-post" class="modal-body">
+        <input type="hidden" id="post-edit-id" />
+        <div class="form-row">
+          <label>分類
+            <select id="post-category" required>
+              <option value="問題發問">問題發問</option>
+              <option value="作品分享">作品分享</option>
+              <option value="企劃討論">企劃討論</option>
+              <option value="筆法道具">筆法道具</option>
+            </select>
+          </label>
+          <label>作者暱稱
+            <input id="post-author" type="text" maxlength="40" placeholder="例：王小明" required />
+          </label>
+          <label>班級 / 組別（選填）
+            <input id="post-class" type="text" maxlength="30" placeholder="例：高二甲 / 第3組" />
+          </label>
+        </div>
+        <label>標題
+          <input id="post-title" type="text" maxlength="120" placeholder="請輸入討論標題（最多 120 字）" required />
+        </label>
+        <label>內容
+          <textarea id="post-content" rows="5" maxlength="5000" placeholder="分享你的想法、書道練習心得或遇到的問題..." required></textarea>
+        </label>
+        <label>附加圖片（選填，將上傳至 Supabase Storage）
+          <input id="post-image-file" type="file" accept="image/*" />
+        </label>
+        <div id="post-image-preview-wrap" class="img-preview-wrap hidden">
+          <img id="post-image-preview" alt="圖片預覽" />
+          <button type="button" id="btn-remove-image" class="btn btn-outline btn-sm">移除圖片</button>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close="modal-post">取消</button>
+          <button type="submit" id="btn-submit-post" class="btn btn-primary">送出貼文</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal：QR Code 掃描加入 -->
+  <div id="modal-qr" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-qr"></div>
+    <div class="modal-panel modal-sm">
+      <div class="modal-head">
+        <h3>📱 掃描 QR Code 加入討論</h3>
+        <button class="icon-close" data-close="modal-qr">✕</button>
+      </div>
+      <div class="modal-body qr-body">
+        <p class="muted">請同學使用手機相機掃描下方 QR Code，即可免登入直接進入同一間課堂討論室：</p>
+        <div id="qr-canvas-box" class="qr-box"></div>
+        <div class="room-switch-row">
+          <label>教室代碼（Room）
+            <input id="qr-room-input" type="text" maxlength="32" placeholder="shodo-101" />
+          </label>
+          <button type="button" id="btn-apply-room" class="btn btn-outline">切換教室</button>
+        </div>
+        <div class="qr-url-box">
+          <input id="qr-url-text" type="text" readonly />
+          <button type="button" id="btn-copy-url" class="btn btn-primary btn-sm">複製連結</button>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-download-qr" class="btn btn-outline">下載 QR Code PNG</button>
+          <button type="button" class="btn btn-primary" data-close="modal-qr">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal：設定個人暱稱與班級 -->
+  <div id="modal-profile" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-profile"></div>
+    <div class="modal-panel modal-sm">
+      <div class="modal-head">
+        <h3>👤 設定顯示身分（免登入）</h3>
+        <button class="icon-close" data-close="modal-profile">✕</button>
+      </div>
+      <form id="form-profile" class="modal-body">
+        <p class="muted">系統會在您的瀏覽器記住暱稱與匿名識別碼，讓您可以編輯或刪除自己發表的貼文。</p>
+        <label>顯示暱稱 *
+          <input id="prof-name" type="text" maxlength="40" placeholder="例：王小明" required />
+        </label>
+        <label>班級 / 身分（選填）
+          <input id="prof-class" type="text" maxlength="30" placeholder="例：高二甲 / 書道社" />
+        </label>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close="modal-profile">取消</button>
+          <button type="submit" class="btn btn-primary">儲存設定</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal：Supabase 連線設定 -->
+  <div id="modal-config" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-config"></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3>⚙️ Supabase 後端連線設定</h3>
+        <button class="icon-close" data-close="modal-config">✕</button>
+      </div>
+      <form id="form-config" class="modal-body">
+        <p class="muted">請填入 Supabase 專案的 <strong>Project URL</strong> 與公開的 <strong>Anon / Publishable Key</strong>（切勿使用 service_role key）。正式部署於 GitHub Pages 時，建議直接寫入 <code>docs/config.js</code> 讓所有掃碼同學自動連線。</p>
+        <label>Supabase Project URL
+          <input id="cfg-url" type="url" placeholder="https://xxxxx.supabase.co" required />
+        </label>
+        <label>Supabase Anon / Publishable Key
+          <input id="cfg-key" type="text" placeholder="eyJhbGciOi..." required />
+        </label>
+        <div class="modal-foot">
+          <button type="button" id="btn-clear-config" class="btn btn-outline">清除本機暫存</button>
+          <button type="submit" class="btn btn-primary">儲存並重新連線</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal：教師模式密碼驗證 -->
+  <div id="modal-teacher" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-teacher"></div>
+    <div class="modal-panel modal-sm">
+      <div class="modal-head">
+        <h3>👩‍🏫 教師管理模式</h3>
+        <button class="icon-close" data-close="modal-teacher">✕</button>
+      </div>
+      <form id="form-teacher" class="modal-body">
+        <p class="muted">開啟教師模式後，可對貼文進行<strong>置頂</strong>、<strong>鎖定討論</strong>或<strong>刪除管理</strong>。（預設密碼可在 <code>docs/config.js</code> 修改，預設為 <code>1212</code>）</p>
+        <label>教師管理密碼
+          <input id="teacher-pin-input" type="password" placeholder="請輸入教師密碼" required />
+        </label>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close="modal-teacher">取消</button>
+          <button type="submit" class="btn btn-primary">啟用教師模式</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+</body>
+</html>
